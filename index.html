@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MASQuant — An interactive reading of the CVPR 2026 paper</title>
+  <meta name="description" content="Explore modality-aware smoothing, low-rank compensation and the limits of calibration with an interactive reconstruction of MASQuant.">
+  <link rel="icon" href="assets/mark.svg">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="experiment/results.js"></script>
+  <script defer src="terrain.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body id="top">
+<svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+ <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+ <symbol id="paper" viewBox="0 0 24 24"><path d="M14 2H5v20h14V7l-5-5ZM14 2v6h5M8.5 12h7M8.5 16h5"/></symbol>
+ <symbol id="code" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></symbol>
+ <symbol id="play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path fill="currentColor" stroke="none" d="M9 7.3 17 12l-8 4.7z"/></symbol>
+ <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></symbol>
+</svg>
+<a href="#method" class="skip">Skip to method</a>
+<header><div class="wrap nav">
+ <a class="brand" href="#top"><img src="assets/mark.svg" alt="" width="34" height="34">MASQuant</a>
+ <nav aria-label="Sections"><a href="#overview">Overview</a><a href="#method">Method</a><a href="#experiment">Experiment</a><a href="#results">Results</a><a href="#citation">Citation</a></nav>
+ <a class="repo" href="https://github.com/muxilgd/masquant-explained">GitHub <svg><use href="#arrow"/></svg></a>
+ <button class="menu" aria-expanded="false" aria-label="Toggle navigation"><span></span><span></span></button>
+</div></header>
+<main>
+<section class="wrap hero" id="overview">
+ <div class="intro">
+  <div class="venue"><span>CVPR 2026</span> <span>Interactive paper guide</span></div>
+  <h1>MASQuant</h1>
+  <p class="title">Modality-Aware Smoothing Quantization for Multimodal Large Language Models</p>
+  <p class="authors">Lulu Hu<sup>*</sup>, Wenhu Xiao<sup>*</sup>, Xin Chen<sup>*</sup>, Xinhua Xu,<br class="desktop"> Bowen Xu, Kun Li, Yongliang Tao</p>
+  <p class="affiliation">Alibaba Cloud Computing, Alibaba Group</p>
+  <div class="actions">
+   <a class="btn ink" href="https://openaccess.thecvf.com/content/CVPR2026/papers/Hu_MASQuant_Modality-Aware_Smoothing_Quantization_for_Multimodal_Large_Language_Models_CVPR_2026_paper.pdf"><svg><use href="#paper"/></svg>Read paper</a>
+   <a class="btn" href="https://github.com/alibaba/EfficientAI/tree/main/masquant"><svg><use href="#code"/></svg>Author code</a>
+   <button class="btn" id="watch"><svg><use href="#play"/></svg>Watch video</button>
+  </div>
+ </div>
+ <figure class="visual">
+  <canvas width="1300" height="1000" aria-label="Schematic animated surfaces of activation magnitudes. Sharp vision peaks tower above smaller audio and text peaks."></canvas>
+  <figcaption>Illustrative activation profiles</figcaption>
+  <button class="motion" aria-label="Pause animation" title="Pause animation"><svg viewBox="0 0 20 20"><path d="M7 5v10m6-10v10"/></svg></button>
+ </figure>
+</section>
+<noscript>Please enable JavaScript for the interactive figures. All source files and data are available on GitHub.</noscript>
+<section id="method" class="block">
+ <div class="wrap">
+  <div class="tag">01 <i></i> Smoothing misalignment</div>
+  <div class="lead">
+   <h2>When vision drowns out text</h2>
+   <p>Image, audio and text tokens pass through the same linear layer. A large image activation can set the scale for an entire channel. Divide a small text value by that scale and it may round to zero.</p>
+  </div>
+  <div class="lab">
+   <div class="control">
+    <div class="overline">Interactive example</div>
+    <h3>Follow one text token</h3>
+    <p>Increase the vision range in four channels. Watch which text values survive rounding.</p>
+    <label for="gain">Vision range multiplier <output id="gainVal" for="gain">64×</output></label>
+    <input id="gain" type="range" min="1" max="100" value="64">
+    <div class="ends"><span>1×</span><span>100×</span></div>
+    <div class="row"><span>Activation bits</span><div class="seg" id="bits" role="group" aria-label="Activation bits"><button aria-pressed="true">4</button><button aria-pressed="false">6</button><button aria-pressed="false">8</button></div></div>
+   </div>
+   <div class="plot">
+    <div class="row"><h4>Reconstructed magnitude</h4><button id="reset" class="quiet">↺ Reset</button></div>
+    <div class="legend"><span class="ref">Original</span><span class="orange">Shared scale</span><span class="purple">Per modality</span></div>
+    <svg id="bars" class="chart" role="img" aria-label="Reconstructed magnitudes by text channel"></svg>
+    <p id="barNote" aria-live="polite"></p>
+   </div>
+  </div>
+  <details><summary>Check the arithmetic for channel 2</summary>
+   <p>We use a synthetic eight-channel text token with positive values, unit weight maxima and unit text calibration ranges. Vision ranges are 1 except in channels 2, 4, 5 and 7. With the square-root initialization in Eq. 12, a shared scale in those channels is √<em>g</em>, where <em>g</em> is the multiplier. The text-only scale stays at 1.</p>
+   <p class="math" id="worked"></p>
+   <p>The signed quantizer uses <em>q</em> = 2<sup>b−1</sup> − 1 and step size max(|x / s|) / <em>q</em> per token. We round to the nearest grid point, then multiply by <em>s</em> to show values in the original units. This isolates activation rounding before any learned scale updates or weight quantization.</p>
+  </details>
+  <div class="tag second">02 <i></i> Method</div>
+  <div class="lead"><h2>Separate scales,<br class="desktop"> one shared weight</h2><p>In exact arithmetic, dividing the input by a diagonal scale and multiplying the weight by it leaves the output unchanged. After rounding, the choice of scale matters. MASQuant learns that choice separately for each modality.</p></div>
+  <div class="pipeline">
+   <div class="row"><h4>Inside one linear layer</h4><div class="seg" id="mode" role="group" aria-label="Input modality"><button aria-pressed="false">Text</button><button aria-pressed="true">Vision</button><button aria-pressed="false">Audio</button></div></div>
+   <div class="diagram" id="diagram">
+    <div class="flow-node input"><b id="token">Vision</b><span id="x">Xᵥ</span></div>
+    <span class="wire"></span>
+    <div class="flow-node scale"><b>Smooth</b><span id="z">Z = Xᵥ Sᵥ⁻¹</span></div>
+    <span class="wire"></span>
+    <div class="flow-node base"><b>Shared weight</b><span>Q(Z) B</span></div>
+    <span class="wire"></span>
+    <div class="flow-node sum"><b id="sum">+</b></div>
+    <span class="wire"></span>
+    <div class="flow-node out"><b>Output</b><span>Ŷ</span></div>
+    <div class="bypass"><span>Low-rank correction <b>Z L₁ L₂</b></span></div>
+   </div>
+   <p class="route" id="route" aria-live="polite"></p>
+  </div>
+  <div class="explain">
+   <article><h3>Learn the scales</h3><p>Modality-Aware Smoothing (MAS) starts from each modality’s channel ranges. During calibration it adjusts the diagonal entries of Sₘ to minimize a weighted sum of mean absolute output errors across modalities.</p>
+   <p class="math">XₘW = (Xₘ Sₘ⁻¹)(Sₘ W)</p>
+   <p>Keeping every scaled weight would duplicate a large matrix. The authors keep the text version B = Q(SₜW) and use it for every token.</p></article>
+   <article><h3>Repair the residual</h3><p>Cross-Modal Compensation (CMC) estimates the missing weight ΔW = SₘW − B for each non-text modality. It stores two thin factors L₁ and L₂. Their product has rank at most <em>r</em>.</p>
+   <p class="math">Ŷₘ = Q(Z) B + Z L₁ L₂</p>
+   <p>The correction sees unrounded smoothed inputs Z. A model generating only text can skip this branch at decode time.</p></article>
+  </div>
+  <details><summary>Why whiten before truncating the SVD?</summary>
+   <p>Plain singular value decomposition (SVD) keeps the directions that best reconstruct ΔW itself. The layer sees ZΔW. A large weight error in a direction that Z rarely uses can have very little effect on the output.</p>
+   <p>Assume Z has full column rank and choose T so that TᵀT = ZᵀZ. Then ZT⁻¹ has orthonormal columns. Set E = ΔW − L and expand the squared error.</p>
+   <p class="math">‖ZE‖²<sub>F</sub> = tr(EᵀZᵀZE) = tr(EᵀTᵀTE) = ‖TE‖²<sub>F</sub></p>
+   <p>Multiplying by invertible T preserves rank. Take the best rank-<em>r</em> truncated SVD of TΔW, then map back with T⁻¹. This gives L = T⁻¹[TΔW]ᵣ. The optimum applies to this calibration matrix under weight-only quantization. Changing Z can change which directions matter. See Hu et al., Eqs. 22–29.</p>
+  </details>
+ </div>
+</section>
+<section id="experiment" class="block tinted">
+ <div class="wrap">
+  <div class="tag">03 <i></i> Our CPU experiment</div>
+  <div class="lead"><h2>Does whitening<br class="desktop"> always help?</h2><p>We tested the correction on a synthetic 64 × 64 layer. With six latent signals, a rank-six correction recovers most of the output on fresh samples. Change how those signals mix and the advantage reverses.</p></div>
+  <div class="lab experiment">
+   <div class="control">
+    <label for="split">Evaluation data</label>
+    <select id="split"><option value="holdout">Held out · W4A8</option><option value="shift">Distribution shift · W4A8</option><option value="calibration">Calibration · weights only</option></select>
+    <p id="context"></p>
+    <label for="rank">Correction rank <output id="rankVal" for="rank">6</output></label>
+    <input id="rank" type="range" min="0" max="11" value="4">
+    <div class="ends"><span>0</span><span>64</span></div>
+    <div class="readouts"><div><span class="orange">Plain SVD</span><strong id="plain"></strong><small id="plainSD"></small></div><div><span class="purple">Whitened</span><strong id="white"></strong><small id="whiteSD"></small></div></div>
+   </div>
+   <div class="plot">
+    <h4>Relative output error <small>(%, lower is better)</small></h4>
+    <div class="legend"><span class="orange">Plain SVD</span><span class="purple">Whitened SVD</span></div>
+    <svg id="lines" class="chart" role="img" aria-label="Relative layer error across 12 correction ranks"></svg>
+    <div class="axis">Correction rank</div><p id="finding" aria-live="polite"></p>
+   </div>
+  </div>
+  <div class="source"><span>12 seeds, mean ± sample SD. Synthetic inputs only.</span><div><a href="experiment/trials.csv" download>Download CSV ↓</a><a href="experiment/run.py" download>Python script ↓</a></div></div>
+  <details><summary>Experimental setup, limitations and reproduction</summary>
+   <p>For each seed (0–11) we draw a Gaussian weight matrix, 512 text tokens and three sets of 512 vision tokens. Each vision set mixes six independent Gaussian factors with noise (σ = 0.18). Channel gains span 1 to 24. Held-out tokens reuse the calibration mixing matrix. The shifted set uses a fresh matrix.</p>
+   <p>We use Eq. 12 initialization without learned refinement, per-output symmetric INT4 weights, and per-token symmetric INT8 activations except on the weight-only calibration split. The latter checks Eq. 26 against the discarded singular values. Both corrections use identical inputs, scales and ranks.</p>
+   <p>Each trial measures 100 ‖Ŷ − XW‖<sub>F</sub> / ‖XW‖<sub>F</sub>. At full rank, activation rounding can still leave an error. A high rank may also cost more than a full matrix. This controlled test isolates CMC and cannot estimate Qwen task accuracy, inference speed or memory savings.</p>
+   <p>Run <code>python experiment/run.py</code> with Python 3 and NumPy. Reload this page after the script writes the CSV and chart data.</p>
+  </details>
+  <div class="film">
+   <video controls playsinline preload="metadata" poster="assets/poster.png" aria-label="Silent experiment video with on-screen explanations" src="assets/study.mp4"></video>
+   <div><div class="overline">Experiment video</div><h3>The same rank,<br> a different outcome</h3><p>Follow the two approximations from rank zero to full rank, then see what happens when calibration stops matching the inputs.</p><a href="assets/study.mp4" download>Download video ↓</a></div>
+  </div>
+ </div>
+</section>
+<section class="block" id="results"><div class="wrap">
+ <div class="tag">04 <i></i> Results from the paper</div>
+ <div class="lead"><h2>Where does the<br class="desktop"> gain come from?</h2><p>At W4A8, MASQuant and MBQ differ by just 0.1 percentage point in average accuracy on Qwen2.5-VL-3B. Switch to individual tasks and the apparent tie breaks in both directions.</p></div>
+ <div class="row tableHead"><h3 id="modelName">Qwen2.5-VL</h3><div class="filters"><div class="seg" id="family" role="group" aria-label="Model family"><button aria-pressed="true">VL</button><button aria-pressed="false">Omni</button></div><div class="seg" id="size" role="group" aria-label="Model size"><button aria-pressed="true">3B</button><button aria-pressed="false">7B</button></div></div></div>
+ <div class="table-box"><table id="bench"></table></div>
+ <p class="note" id="benchNote" aria-live="polite"></p>
+ <div class="source"><span>Hu et al., Tables 1–2. W4A8 uses 4-bit weights and 8-bit activations. Bold marks the best W4A8 value.</span><a href="https://openaccess.thecvf.com/content/CVPR2026/papers/Hu_MASQuant_Modality-Aware_Smoothing_Quantization_for_Multimodal_Large_Language_Models_CVPR_2026_paper.pdf#page=6">Original tables ↗</a></div>
+</div></section>
+<section class="block tinted" id="citation"><div class="wrap cite">
+ <div><div class="tag">05 <i></i> Citation</div><h2>Cite the paper</h2><p class="fine">* Lulu Hu, Wenhu Xiao and Xin Chen contributed equally. The original authors are affiliated with Alibaba Group.</p><a href="https://arxiv.org/abs/2603.04800">arXiv:2603.04800 ↗</a></div>
+ <div class="bib"><button id="copyBtn"><svg><use href="#copy"/></svg><span>Copy BibTeX</span></button><pre id="bib">@inproceedings{hu2026masquant,
+  title = {{MASQuant}: Modality-Aware Smoothing Quantization for Multimodal Large Language Models},
+  author = {Hu, Lulu and Xiao, Wenhu and Chen, Xin and Xu, Xinhua and Xu, Bowen and Li, Kun and Tao, Yongliang},
+  booktitle = {Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)},
+  pages = {8707--8716},
+  year = {2026}
+}</pre></div>
+</div></section>
+</main>
+<footer class="wrap"><span>Independent course project by Group 10. Unaffiliated with the paper authors.</span><a href="#top">Back to top ↑</a></footer>
+<dialog id="movie" aria-label="Experiment video"><button id="close" aria-label="Close video">×</button><div></div></dialog>
+</body></html>
