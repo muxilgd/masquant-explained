@@ -88,7 +88,8 @@ def run():
             series.append([r, *np.round(avg, 6).tolist(), *np.round(sd, 6).tolist()])
         data[split] = series
         print(split, *series, sep='\n')
-    (DEST / 'results.js').write_text('window.STUDY = ' + json.dumps(data,indent=2) + ';\n', encoding='utf-8')
+    chart = 'window.STUDY = ' + json.dumps(data, indent=2) + ';\n'
+    (DEST / 'results.js').write_bytes(chart.encode('utf-8'))
 
 if __name__ == '__main__':
     run()
